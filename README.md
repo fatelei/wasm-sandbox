@@ -2,7 +2,81 @@
 
 Run WebAssembly System Interface (WASI Preview 1) commands with [wazero](https://wazero.io/). Use the local CLI for development, the Docker worker for isolated Linux jobs, or the macOS MCP server to run tests from Codex.
 
-## Quick start
+## Download and run a release
+
+[GitHub Releases](https://github.com/fatelei/wasm-sandbox/releases) provides prebuilt archives for macOS and Linux on amd64 and arm64. Each archive includes the local runner, the Docker launcher, and a sample WASI module.
+
+Run the following in a terminal. You need `curl`, `tar`, a SHA-256 utility, and `jq` to read the result.
+
+```sh
+version=v0.1.0
+case "$(uname -s)" in
+  Darwin) os=darwin ;;
+  Linux) os=linux ;;
+  *) echo "This release supports macOS and Linux." >&2; exit 1 ;;
+esac
+case "$(uname -m)" in
+  aarch64|arm64) arch=arm64 ;;
+  x86_64) arch=amd64 ;;
+  *) echo "This release supports arm64 and amd64." >&2; exit 1 ;;
+esac
+
+bundle="wasm-sandbox_${version}_${os}_${arch}"
+archive="$bundle.tar.gz"
+release="https://github.com/fatelei/wasm-sandbox/releases/download/$version"
+curl -fLO "$release/$archive"
+curl -fLO "$release/SHA256SUMS"
+awk -v archive="$archive" '$2 == archive { print; found=1 } END { if (!found) exit 1 }' SHA256SUMS > "$archive.sha256"
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum -c "$archive.sha256"
+else
+  shasum -a 256 -c "$archive.sha256"
+fi
+tar -xzf "$archive"
+
+mkdir -p -m 700 "$bundle/tasks"
+"./$bundle/wasm-sandbox" -workspace-parent "$bundle/tasks" \
+  -workspace-backend directory "./$bundle/workspace.wasm" 'hello from the release' \
+  > "$bundle/tasks/result.json"
+work_dir="$(jq -er '.work_dir' "$bundle/tasks/result.json")"
+cat "$work_dir/artifacts/result.txt"
+```
+
+The macOS archives also include `wasm-sandbox-mcp`. To register it using the extracted directory, run the following and then start a new Codex session.
+
+```sh
+mkdir -p -m 700 "$bundle/task-images"
+codex mcp add wasi-sandbox -- "$PWD/$bundle/wasm-sandbox-mcp" \
+  -module-root "$PWD/$bundle" -artifact-parent "$PWD/$bundle/task-images"
+```
+
+The Linux archives also include `wasm-sandbox-worker` and `Dockerfile.worker`. Build the worker image from the archive matching your Linux Docker daemon's architecture. You can use the Docker launcher from the archive matching your own host.
+
+```sh
+docker_arch="$(docker version --format '{{.Server.Arch}}')"
+worker_bundle="wasm-sandbox_${version}_linux_${docker_arch}"
+if [ "$worker_bundle" != "$bundle" ]; then
+  curl -fLO "$release/$worker_bundle.tar.gz"
+  awk -v archive="$worker_bundle.tar.gz" '$2 == archive { print; found=1 } END { if (!found) exit 1 }' SHA256SUMS > "$worker_bundle.tar.gz.sha256"
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c "$worker_bundle.tar.gz.sha256"
+  else
+    shasum -a 256 -c "$worker_bundle.tar.gz.sha256"
+  fi
+  tar -xzf "$worker_bundle.tar.gz"
+fi
+docker build --network=none --platform "linux/$docker_arch" --provenance=false \
+  -t wasi-worker:local -f "$worker_bundle/Dockerfile.worker" "$worker_bundle"
+
+mkdir -p ./job-artifacts
+"./$bundle/wasm-sandbox-docker" -artifacts ./job-artifacts \
+  -cpu-millis 500 -memory-mib 128 -disk-mib 4 -inodes 2 -timeout 3s \
+  "./$bundle/workspace.wasm" 'hello from the release worker' > ./job-artifacts/result.json
+archive="$(jq -er '.artifact_archive' ./job-artifacts/result.json)"
+tar -xOf "$archive" work/artifacts/result.txt
+```
+
+## Build from source
 
 Install Go 1.25 or newer and Git. The examples use `jq` to read JSON results.
 
@@ -25,7 +99,7 @@ The CLI reports guest stdout and stderr as Base64 in `stdout_base64` and `stderr
 
 ## Write files to a local workspace
 
-Continue from the quick start. This example works on Linux and macOS.
+Continue from [Build from source](#build-from-source). This example works on Linux and macOS.
 
 ```sh
 GOOS=wasip1 GOARCH=wasm go build -o ./modules/workspace.wasm ./examples/workspace
