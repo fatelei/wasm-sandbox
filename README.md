@@ -9,7 +9,7 @@ Run WebAssembly System Interface (WASI Preview 1) commands with [wazero](https:/
 Run the following in a terminal. You need `curl`, `tar`, a SHA-256 utility, and `jq` to read the result.
 
 ```sh
-version=v0.1.0
+version="$(curl -fsSL https://api.github.com/repos/fatelei/wasm-sandbox/releases/latest | jq -er '.tag_name')"
 case "$(uname -s)" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
@@ -233,3 +233,16 @@ WASM_FUSE_TEST_MODULE="$PWD/modules/workspace.wasm" go test -run '^TestFUSEWorks
 # macOS with permission to attach APFS images
 WASM_APFS_TEST_MODULE="$PWD/modules/workspace.wasm" go test -run '^TestAPFSWorkspace$' -v
 ```
+
+## Publish a release
+
+Push a new version tag from the commit you want to release.
+
+```sh
+git tag -a v0.1.1 -m 'Release v0.1.1'
+git push origin v0.1.1
+```
+
+The [Release workflow](.github/workflows/release.yml) runs the same Go and Linux Docker worker checks as CI. After they pass, it cross-compiles the macOS and Linux archives for amd64 and arm64, generates `SHA256SUMS`, and publishes the four archives and checksum file to GitHub Releases. A rerun can resume a draft release and leaves published releases alone.
+
+To build the same packages locally without publishing, run `./scripts/build-release.sh v0.1.1 /tmp/wasm-sandbox-release`.
