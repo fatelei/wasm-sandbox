@@ -121,6 +121,12 @@ GOOS=wasip1 GOARCH=wasm go build -o "$stage/workspace.wasm" ./examples/workspace
 
 JSON 中的 `artifact_archive` 指向宿主机上保留的 tar 文件。归档包含 `result.json` 和 `work/` 下的文件，例如 `work/artifacts/result.txt`。guest 返回非零退出码或由 WASI 超时中断时，已写入的文件也会归档。内核 OOM 或外层强制取消可能在归档完成前终止 worker。容器及 tmpfs 会在调用收尾时删除，宿主归档由调用方归档或清理。服务端应通过受信任的本地镜像调用启动器，并对累计归档容量单独设置保留策略。
 
+每次 push 和 pull request 都会运行 `go test ./...`、`go vet ./...` 和真实 Linux Docker 集成测试。在宿主机有 Linux Docker daemon 时，可以从仓库根目录运行同一个测试脚本。
+
+```sh
+./scripts/test-docker-worker.sh
+```
+
 ## 权限与限额
 
 - 每次调用创建独立的 runtime，默认没有文件挂载、宿主环境变量、网络或子进程接口。stdin 默认返回 EOF。
