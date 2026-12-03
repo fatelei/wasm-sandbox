@@ -1,0 +1,12 @@
+.DS_Store
+/bin/
+/modules/
+/input/
+/tasks/
+/task-images/
+/job-artifacts/
+/worker-validation/
+/wasm-sandbox
+*.wasm
+*.dmg
+*.tar

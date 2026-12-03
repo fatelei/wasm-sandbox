@@ -1,0 +1,4 @@
+FROM scratch
+COPY wasm-sandbox-worker /wasm-sandbox-worker
+USER 65532:65532
+ENTRYPOINT ["/wasm-sandbox-worker"]
